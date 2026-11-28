@@ -305,6 +305,10 @@ function createDatabase(dbPath) {
     discord_bot_token: process.env.DISCORD_BOT_TOKEN || '',
     discord_channel_id: process.env.DISCORD_CHANNEL_ID || '',
     discord_bot_message_id: '',
+    discord_guild_id: process.env.DISCORD_GUILD_ID || '',
+    discord_supporter_role_id: process.env.DISCORD_SUPPORTER_ROLE_ID || '',
+    discord_supporter_role_enabled: process.env.DISCORD_SUPPORTER_ROLE_ENABLED === '1' ? '1' : '0',
+    discord_supporter_min_amount: process.env.DISCORD_SUPPORTER_MIN_AMOUNT || '',
     // Additional notification backends (ntfy / Gotify)
     ntfy_url: process.env.NTFY_URL || '',
     ntfy_token: process.env.NTFY_TOKEN || '',
@@ -828,7 +832,7 @@ function updateDonation(db, id, payload) {
   db.prepare(
     `UPDATE donations
      SET donor_name = ?, amount = ?, year = ?, donated_at = ?, note = ?, payment_method = ?,
-         is_anonymous_public = ?, is_note_private = ?, is_recurring = ?, updated_at = datetime('now')
+         is_anonymous_public = ?, is_note_private = ?, is_recurring = ?, discord_user_id = ?, updated_at = datetime('now')
      WHERE id = ?`
   ).run(
     payload.donor_name ?? existing.donor_name,
@@ -846,9 +850,61 @@ function updateDonation(db, id, payload) {
     payload.is_recurring !== undefined
       ? (payload.is_recurring ? 1 : 0)
       : existing.is_recurring,
+    payload.discord_user_id !== undefined
+      ? String(payload.discord_user_id || '').trim().slice(0, 32)
+      : existing.discord_user_id,
     id
   );
   return db.prepare('SELECT * FROM donations WHERE id = ?').get(id);
+}
+
+function resolveDiscordUserIdForDonor(db, donorName, explicitDiscordUserId = '') {
+  const direct = String(explicitDiscordUserId || '').trim();
+  if (/^\d{17,20}$/.test(direct)) return direct;
+  const cleanName = String(donorName || '').trim().toLowerCase();
+  if (!cleanName) return '';
+  const row = db
+    .prepare(
+      `SELECT discord_user_id FROM donor_aliases
+       WHERE discord_user_id != ''
+         AND (LOWER(alias_name) = ? OR LOWER(canonical_name) = ?)
+       LIMIT 1`
+    )
+    .get(cleanName, cleanName);
+  const found = String(row?.discord_user_id || '').trim();
+  return /^\d{17,20}$/.test(found) ? found : '';
+}
+
+function getApprovedTotalForDiscordUser(db, discordUserId, year) {
+  const uid = String(discordUserId || '').trim();
+  if (!/^\d{17,20}$/.test(uid)) return 0;
+
+  const aliasRows = db
+    .prepare('SELECT alias_name, canonical_name FROM donor_aliases WHERE discord_user_id = ?')
+    .all(uid);
+  const matchedNames = new Set();
+  for (const r of aliasRows) {
+    if (r.alias_name) matchedNames.add(String(r.alias_name).trim().toLowerCase());
+    if (r.canonical_name) matchedNames.add(String(r.canonical_name).trim().toLowerCase());
+  }
+
+  const rows = db
+    .prepare(
+      `SELECT amount, donor_name, discord_user_id
+       FROM donations
+       WHERE year = ? AND status = 'approved' AND is_rollover = 0 AND is_anonymous_public = 0`
+    )
+    .all(Number(year));
+
+  let total = 0;
+  for (const row of rows) {
+    const rowUid = String(row.discord_user_id || '').trim();
+    const rowName = String(row.donor_name || '').trim().toLowerCase();
+    if (rowUid === uid || (rowName && matchedNames.has(rowName))) {
+      total += Number(row.amount) || 0;
+    }
+  }
+  return Math.round(total * 100) / 100;
 }
 
 function deleteDonation(db, id) {
@@ -1040,6 +1096,8 @@ module.exports = {
   upsertRolloverDonation,
   updateDonation,
   deleteDonation,
+  resolveDiscordUserIdForDonor,
+  getApprovedTotalForDiscordUser,
   getWallosCache,
   saveWallosCache,
   getYearlySnapshot,

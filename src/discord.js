@@ -65,8 +65,12 @@ function isValidDiscordWebhookUrl(rawUrl) {
   }
 }
 
-function isValidDiscordChannelId(rawId) {
+function isValidDiscordSnowflake(rawId) {
   return /^\d{17,20}$/.test(String(rawId || '').trim());
+}
+
+function isValidDiscordChannelId(rawId) {
+  return isValidDiscordSnowflake(rawId);
 }
 
 function isValidDiscordBotToken(rawToken) {
@@ -78,6 +82,14 @@ function hasValidBotConfig(settings = {}) {
   return (
     isValidDiscordBotToken(settings?.discord_bot_token) &&
     isValidDiscordChannelId(settings?.discord_channel_id)
+  );
+}
+
+function hasValidSupporterRoleConfig(settings = {}) {
+  return (
+    isValidDiscordBotToken(settings?.discord_bot_token) &&
+    isValidDiscordSnowflake(settings?.discord_guild_id) &&
+    isValidDiscordSnowflake(settings?.discord_supporter_role_id)
   );
 }
 
@@ -826,6 +838,82 @@ async function sendSupporterThankYouDm(settings, discordUserId, donation, dashbo
   return { sent: sendRes.ok };
 }
 
+async function setDiscordSupporterRole(settings, discordUserId, assign, { fetchImpl = fetch } = {}) {
+  const userId = String(discordUserId || '').trim();
+  const guildId = String(settings?.discord_guild_id || '').trim();
+  const roleId = String(settings?.discord_supporter_role_id || '').trim();
+  const botToken = String(settings?.discord_bot_token || '').trim();
+
+  if (!isValidDiscordSnowflake(userId)) {
+    throw new Error('Discord User ID must be 17-20 digits');
+  }
+  if (!isValidDiscordBotToken(botToken)) {
+    throw new Error('Discord Bot Token is not configured');
+  }
+  if (!isValidDiscordSnowflake(guildId)) {
+    throw new Error('Discord Guild (Server) ID must be 17-20 digits');
+  }
+  if (!isValidDiscordSnowflake(roleId)) {
+    throw new Error('Discord Supporter Role ID must be 17-20 digits');
+  }
+
+  const method = assign ? 'PUT' : 'DELETE';
+  const reason = assign
+    ? 'Homeserver Fundraiser: Supporter role assigned'
+    : 'Homeserver Fundraiser: Supporter role revoked';
+  const res = await discordFetch(
+    `${DISCORD_API_BASE}/guilds/${encodeURIComponent(guildId)}/members/${encodeURIComponent(userId)}/roles/${encodeURIComponent(roleId)}`,
+    {
+      method,
+      headers: {
+        Authorization: `Bot ${botToken}`,
+        'X-Audit-Log-Reason': encodeURIComponent(reason)
+      }
+    },
+    fetchImpl
+  );
+  if (!res.ok) {
+    throw new Error(
+      `Discord role ${assign ? 'assign' : 'revoke'} failed (${res.status}): ${res.json?.message || res.text || 'Check bot Manage Roles permission and role hierarchy'}`
+    );
+  }
+  return { ok: true, action: assign ? 'assigned' : 'revoked', discord_user_id: userId, role_id: roleId };
+}
+
+async function assignDiscordSupporterRole(settings, discordUserId, opts = {}) {
+  return setDiscordSupporterRole(settings, discordUserId, true, opts);
+}
+
+async function revokeDiscordSupporterRole(settings, discordUserId, opts = {}) {
+  return setDiscordSupporterRole(settings, discordUserId, false, opts);
+}
+
+async function syncSupporterRoleForDiscordUser(
+  db,
+  settings,
+  discordUserId,
+  { year, force = false, fetchImpl = fetch } = {}
+) {
+  if (!force && settings?.discord_supporter_role_enabled !== '1') {
+    return { skipped: true, reason: 'disabled' };
+  }
+  if (!hasValidSupporterRoleConfig(settings)) {
+    return { skipped: true, reason: 'unconfigured' };
+  }
+  const userId = String(discordUserId || '').trim();
+  if (!isValidDiscordSnowflake(userId)) {
+    return { skipped: true, reason: 'invalid_user_id' };
+  }
+  const { getApprovedTotalForDiscordUser, getEffectiveActiveYear } = require('./db');
+  const targetYear = Number.isInteger(Number(year)) ? Number(year) : getEffectiveActiveYear(settings);
+  const total = getApprovedTotalForDiscordUser(db, userId, targetYear);
+  const parsedMin = Number(settings?.discord_supporter_min_amount);
+  const minAmount = Number.isFinite(parsedMin) && parsedMin > 0 ? parsedMin : 0;
+  const qualifies = total > 0 && total >= minAmount;
+  const result = await setDiscordSupporterRole(settings, userId, qualifies, { fetchImpl });
+  return { ...result, total, min_amount: minAmount, year: targetYear, qualifies };
+}
+
 async function sendTestWebhook(webhookUrl, label = 'Public', { fetchImpl = fetch } = {}) {
   if (!isValidDiscordWebhookUrl(webhookUrl)) {
     throw new Error('Please enter a valid Discord Webhook URL (https://discord.com/api/webhooks/...)');
@@ -935,9 +1023,11 @@ module.exports = {
   escapeDiscordMarkdown,
   resolveDiscordElements,
   isValidDiscordWebhookUrl,
+  isValidDiscordSnowflake,
   isValidDiscordChannelId,
   isValidDiscordBotToken,
   hasValidBotConfig,
+  hasValidSupporterRoleConfig,
   maskWebhookUrl,
   maskBotToken,
   escapeMarkdownUrl,
@@ -952,6 +1042,9 @@ module.exports = {
   notifyAdminPendingPledge,
   notifyAdminSecurityEvent,
   sendSupporterThankYouDm,
+  assignDiscordSupporterRole,
+  revokeDiscordSupporterRole,
+  syncSupporterRoleForDiscordUser,
   sendTestWebhook,
   sendTestBotMessage,
   createDiscordUpdateQueue
