@@ -1,0 +1,17 @@
+.git
+.github
+.gitignore
+.env
+.env.*
+.DS_Store
+GEMINI.md
+node_modules
+data
+tests
+docs
+unraid
+*.md
+*.db
+*.db-wal
+*.db-shm
+docker-compose.yml

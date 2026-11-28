@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Homeserver Fundraiser</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <!-- OG_META -->
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <canvas id="confetti-canvas" class="confetti-canvas hidden" aria-hidden="true"></canvas>
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <header class="masthead">
+    <div class="container masthead-inner">
+      <div class="masthead-brand">
+        <h1 id="app-title">Homeserver Fundraiser</h1>
+        <p id="app-subtitle" class="masthead-subtitle">Loading server goal…</p>
+      </div>
+
+      <div class="masthead-actions">
+        <label class="year-picker">
+          <span class="year-picker-label">Year</span>
+          <select id="year-select" aria-label="Select year"></select>
+        </label>
+
+        <button id="theme-toggle-btn" class="icon-btn" type="button" aria-label="Switch color theme" title="Switch light or dark theme">
+          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+        </button>
+
+        <button id="open-donate-btn" class="btn btn-primary hidden" type="button">Chip in</button>
+
+        <button id="open-admin-btn" class="btn btn-secondary" type="button">
+          <span class="lock-dot" id="admin-lock-dot" aria-hidden="true"></span>
+          <span id="admin-btn-label">Admin</span>
+          <span id="admin-pending-badge" class="pending-pill hidden">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-body">
+    <!-- Load failure fallback banner -->
+    <section id="load-error-banner" class="notice-bar notice-warn hidden" role="alert">
+      <span id="load-error-text">Unable to reach the fundraiser server right now.</span>
+      <button id="retry-load-btn" class="btn btn-secondary btn-sm" type="button">Retry</button>
+    </section>
+
+    <!-- Setup notice when neither Wallos nor Override is configured -->
+    <section id="setup-banner" class="notice-bar notice-info hidden">
+      <div>
+        <strong>Yearly goal not configured yet.</strong>
+        <span>Open <b>Admin</b> to connect Wallos or enter a manual yearly target.</span>
+      </div>
+      <button id="banner-open-admin" class="btn btn-primary btn-sm" type="button">Configure</button>
+    </section>
+
+    <!-- Editorial Hero Spread -->
+    <section id="hero-spread" class="hero-spread" data-thermo-layout="vertical" data-thermo-accent="terracotta" aria-label="Yearly fundraising progress">
+      <!-- Left: Architectural Print-Inspired Vertical Thermometer -->
+      <div id="thermo-column" class="thermo-column">
+        <div class="thermo-stage" id="thermo-stage" role="progressbar" aria-label="Fundraising thermometer" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="thermo-scale" id="thermo-scale" aria-hidden="true">
+            <div class="scale-tick major" style="bottom: 100%"><span>100%</span></div>
+            <div class="scale-tick minor" style="bottom: 87.5%"></div>
+            <div class="scale-tick major" style="bottom: 75%"><span>75%</span></div>
+            <div class="scale-tick minor" style="bottom: 62.5%"></div>
+            <div class="scale-tick major" style="bottom: 50%"><span>50%</span></div>
+            <div class="scale-tick minor" style="bottom: 37.5%"></div>
+            <div class="scale-tick major" style="bottom: 25%"><span>25%</span></div>
+            <div class="scale-tick minor" style="bottom: 12.5%"></div>
+            <div class="scale-tick major" style="bottom: 0%"><span>0%</span></div>
+          </div>
+
+          <div class="thermo-vessel">
+            <div class="thermo-tube">
+              <div class="thermo-mercury" id="thermo-mercury">
+                <div class="thermo-meniscus"></div>
+              </div>
+              <div class="thermo-glass-glare"></div>
+              <div id="thermo-milestones" class="thermo-milestones"></div>
+            </div>
+            <div class="thermo-bulb">
+              <div class="thermo-bulb-core"></div>
+              <div class="thermo-bulb-glare"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Editorial Progress Ledger -->
+      <div class="hero-content">
+        <div class="hero-topline">
+          <span class="hero-year-note"><span id="hero-year">2026</span> funding progress</span>
+          <span class="source-note" id="target-source-badge">Wallos target</span>
+        </div>
+
+        <div class="hero-figure-row">
+          <div class="hero-figure" id="total-raised">$0.00</div>
+          <div class="percent-pill" id="percent-pill">0%</div>
+        </div>
+
+        <p class="hero-goal-line">
+          raised toward the <strong id="yearly-target">$0.00</strong> annual operating goal
+        </p>
+
+        <div id="hero-coverage-row" class="hero-coverage-row hidden">
+          <span id="covered-through-pill" class="coverage-pill hidden"></span>
+          <span id="recurring-summary-pill" class="coverage-pill coverage-pill-subtle hidden"></span>
+        </div>
+
+        <!-- Horizontal / Compact Portal Thermometer -->
+        <div id="thermo-horizontal-wrap" class="thermo-horizontal-wrap hidden">
+          <div class="thermo-h-stage" id="thermo-h-stage" role="progressbar" aria-label="Fundraising thermometer" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="thermo-h-vessel">
+              <div class="thermo-h-bulb" id="thermo-h-bulb">
+                <div class="thermo-h-bulb-core"></div>
+                <div class="thermo-h-bulb-glare"></div>
+              </div>
+              <div class="thermo-h-tube">
+                <div class="thermo-h-mercury" id="thermo-h-mercury">
+                  <div class="thermo-h-meniscus"></div>
+                </div>
+                <div class="thermo-h-glass-glare"></div>
+                <div id="thermo-h-milestones" class="thermo-h-milestones"></div>
+              </div>
+            </div>
+            <div class="thermo-h-scale" id="thermo-h-scale" aria-hidden="true">
+              <div class="h-scale-tick major" style="left: 0%"><span>0%</span></div>
+              <div class="h-scale-tick minor" style="left: 12.5%"></div>
+              <div class="h-scale-tick major" style="left: 25%"><span>25%</span></div>
+              <div class="h-scale-tick minor" style="left: 37.5%"></div>
+              <div class="h-scale-tick major" style="left: 50%"><span>50%</span></div>
+              <div class="h-scale-tick minor" style="left: 62.5%"></div>
+              <div class="h-scale-tick major" style="left: 75%"><span>75%</span></div>
+              <div class="h-scale-tick minor" style="left: 87.5%"></div>
+              <div class="h-scale-tick major" style="left: 100%"><span>100%</span></div>
+            </div>
+          </div>
+        </div>
+
+        <dl id="metrics-strip" class="metrics-strip">
+          <div class="metric-cell">
+            <dt>Remaining</dt>
+            <dd id="remaining-amount">$0.00</dd>
+          </div>
+          <div class="metric-cell">
+            <dt>Supporters</dt>
+            <dd id="donor-count">0</dd>
+          </div>
+          <div class="metric-cell">
+            <dt>Gifts logged</dt>
+            <dd id="donation-count">0</dd>
+          </div>
+        </dl>
+
+        <!-- Stretch Goal Progress (unlocked once 100% is reached) -->
+        <div id="stretch-goal-box" class="stretch-goal-box hidden">
+          <div class="stretch-goal-head">
+            <span class="stretch-title" id="stretch-goal-label">Stretch goal</span>
+            <strong id="stretch-goal-pct">0%</strong>
+          </div>
+          <div class="stretch-bar-track">
+            <div id="stretch-bar-fill" class="stretch-bar-fill"></div>
+          </div>
+          <div class="stretch-goal-meta" id="stretch-goal-meta"></div>
+        </div>
+
+        <!-- Hero Donate CTA -->
+        <div id="hero-donate-bar" class="hero-donate-bar hidden">
+          <button id="hero-donate-btn" class="btn btn-primary btn-lg" type="button">Chip in toward 2026</button>
+          <span id="hero-fair-share" class="fair-share-inline hidden"></span>
+        </div>
+
+        <!-- Milestones -->
+        <div id="milestones-box" class="milestones-box">
+          <h3>Funding milestones</h3>
+          <ul id="milestones-list" class="milestones-list"></ul>
+        </div>
+
+        <div class="sync-meta" id="sync-meta"></div>
+      </div>
+    </section>
+
+    <!-- Kickstarter-style Supporter Perks / Unlocks -->
+    <section id="perks-section" class="perks-section hidden" aria-label="Supporter perks">
+      <div class="section-head">
+        <h2 id="perks-heading">Supporter perks</h2>
+        <span class="muted-note" id="perks-summary"></span>
+      </div>
+      <p id="perks-intro" class="perks-intro hidden"></p>
+      <div id="perks-grid" class="perks-grid"></div>
+    </section>
+
+    <!-- Two-Column Community Ledger -->
+    <section class="community-ledger" aria-label="Supporters and recent activity">
+      <div class="ledger-column">
+        <div class="section-head">
+          <h2>Top supporters</h2>
+        </div>
+        <div id="leaderboard-list" class="leaderboard-list">
+          <p class="empty-state">No donations logged for this year yet.</p>
+        </div>
+      </div>
+
+      <div class="ledger-column ledger-column-bordered">
+        <div class="section-head">
+          <h2>Recent contributions</h2>
+        </div>
+        <div id="donations-feed" class="donations-feed">
+          <p class="empty-state">Contributions will appear here once logged.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Full-Width Cost Breakdown Ledger -->
+    <section id="breakdown-section" class="breakdown-section hidden" aria-label="Server cost breakdown">
+      <div class="section-head">
+        <h2>What keeps the homeserver running</h2>
+        <span class="muted-note" id="breakdown-summary"></span>
+      </div>
+      <div id="breakdown-grid" class="breakdown-grid"></div>
+    </section>
+  </main>
+
+  <!-- Public Donate Modal -->
+  <div id="donate-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="donate-modal-title">
+    <div class="modal-panel donate-modal-panel">
+      <div class="modal-header">
+        <h2 id="donate-modal-title">Chip in to the server</h2>
+        <button id="close-donate-btn" class="icon-btn" type="button" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div id="donate-fair-share-banner" class="notice-bar notice-info donate-fair-share hidden">
+        <span id="donate-fair-share-text"></span>
+        <button id="donate-use-fair-share-btn" class="btn btn-secondary btn-sm" type="button">Use amount</button>
+      </div>
+
+      <div class="donate-layout">
+        <!-- Step 1: Amount & Method -->
+        <div class="donate-pane">
+          <div class="form-row">
+            <label for="donate-amount">Amount</label>
+            <div id="donate-preset-chips" class="preset-chips"></div>
+            <input id="donate-amount" type="number" step="0.01" min="0.01" max="1000000" placeholder="25.00" />
+            <div id="donate-perks-hint" class="donate-perks-hint hidden"></div>
+          </div>
+
+          <div class="form-row">
+            <label>Payment method</label>
+            <div id="donate-method-tabs" class="method-tabs" role="tablist" aria-label="Payment methods"></div>
+          </div>
+
+          <div id="donate-pay-panel" class="donate-pay-panel">
+            <div id="donate-qr-box" class="donate-qr-box"></div>
+            <div class="donate-pay-info">
+              <div class="donate-handle-row">
+                <strong id="donate-handle-label">—</strong>
+                <button id="donate-copy-handle-btn" class="btn btn-secondary btn-sm" type="button">Copy</button>
+              </div>
+              <p id="donate-method-hint" class="help-text"></p>
+              <a id="donate-pay-link" class="btn btn-primary hidden" href="#" target="_blank" rel="noopener noreferrer">Open payment app</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2: Submit Pledge for Admin Confirmation -->
+        <form id="pledge-form" class="donate-pane pledge-pane">
+          <h3>Log your gift</h3>
+          <p class="help-text">After sending, leave your name and an optional note so your gift appears on the thermometer once confirmed.</p>
+
+          <!-- Anti-bot honeypot field -->
+          <input id="pledge-website" name="website" type="text" tabindex="-1" autocomplete="off" class="honeypot-field" aria-hidden="true" />
+
+          <div class="form-row">
+            <label for="pledge-name">Your name</label>
+            <input id="pledge-name" type="text" maxlength="100" placeholder="e.g. Alex" required />
+          </div>
+
+          <div class="form-row">
+            <label for="pledge-note">Note (optional)</label>
+            <input id="pledge-note" type="text" maxlength="280" placeholder="e.g. Thanks for keeping Plex running!" />
+          </div>
+
+          <label class="checkbox-row">
+            <input id="pledge-anon" type="checkbox" />
+            <span>Show publicly as <b>Anonymous Friend</b></span>
+          </label>
+
+          <label class="checkbox-row">
+            <input id="pledge-recurring" type="checkbox" />
+            <span>This is a recurring monthly commitment</span>
+          </label>
+
+          <div class="form-actions">
+            <button id="pledge-submit-btn" class="btn btn-primary" type="submit">Notify admin I sent it</button>
+          </div>
+          <p id="pledge-form-msg" class="form-msg hidden" aria-live="polite"></p>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Drawer / Modal -->
+  <div id="admin-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div class="modal-header-title-wrap">
+          <h2 id="admin-modal-title">Admin dashboard</h2>
+          <span id="admin-account-label" class="badge hidden"></span>
+        </div>
+        <div class="modal-header-actions">
+          <label id="admin-year-picker-wrap" class="year-picker year-picker-sm hidden">
+            <span class="year-picker-label">Year</span>
+            <select id="admin-year-select" aria-label="Select admin year"></select>
+          </label>
+          <button id="admin-logout-all-btn" class="btn btn-ghost btn-sm hidden" type="button" title="Sign out all browsers and devices">Sign out all</button>
+          <button id="admin-logout-btn" class="btn btn-ghost btn-sm hidden" type="button">Sign out</button>
+          <button id="close-admin-btn" class="icon-btn" type="button" aria-label="Close">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- First-Run Account Setup / Legacy PIN Upgrade View -->
+      <form id="admin-setup-form" class="admin-login hidden">
+        <div class="notice-bar notice-info" id="setup-mode-banner">
+          <span id="setup-mode-desc">Create your admin account to secure this fundraiser.</span>
+        </div>
+        <div class="form-row">
+          <label for="setup-auth-input" id="setup-auth-label">Startup setup token</label>
+          <input id="setup-auth-input" type="password" autocomplete="off" placeholder="Paste token from server logs" required />
+          <small class="help-text" id="setup-auth-help">Printed as <code>SETUP_TOKEN=...</code> in the server startup logs.</small>
+        </div>
+        <div class="form-row">
+          <label for="setup-username">Admin username</label>
+          <input id="setup-username" type="text" minlength="3" maxlength="32" pattern="[a-zA-Z0-9._-]{3,32}" autocomplete="username" placeholder="e.g. admin" required />
+        </div>
+        <div class="form-row">
+          <label for="setup-password">Password (min 8 characters)</label>
+          <input id="setup-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Choose a strong password" required />
+        </div>
+        <div class="form-row">
+          <label for="setup-password-confirm">Confirm password</label>
+          <input id="setup-password-confirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Repeat password" required />
+        </div>
+        <p id="setup-error" class="error-text hidden" aria-live="polite"></p>
+        <div class="form-actions">
+          <button id="setup-submit-btn" class="btn btn-primary" type="submit">Create admin account</button>
+        </div>
+      </form>
+
+      <!-- Standard Account Login View -->
+      <form id="admin-login-form" class="admin-login hidden">
+        <p class="muted-note">Sign in with your admin account to manage donations, pledges, Wallos sync, payments, and Discord settings.</p>
+        <div class="form-row">
+          <label for="login-username">Username</label>
+          <input id="login-username" type="text" autocomplete="username" placeholder="Enter admin username" required />
+        </div>
+        <div class="form-row">
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter password" required />
+        </div>
+        <p id="login-error" class="error-text hidden" aria-live="polite"></p>
+        <div class="form-actions">
+          <button id="login-submit-btn" class="btn btn-primary" type="submit">Sign in</button>
+        </div>
+      </form>
+
+      <!-- Authenticated View -->
+      <div id="admin-content" class="admin-content hidden">
+        <div id="setup-checklist" class="setup-checklist hidden"></div>
+
+        <div class="tabs" role="tablist" aria-label="Admin sections">
+          <button class="tab-btn active" id="tab-btn-donations" role="tab" aria-selected="true" aria-controls="tab-donations" data-tab="donations" type="button">
+            Donations <span id="tab-pending-badge" class="pending-pill hidden">0</span>
+          </button>
+          <button class="tab-btn" id="tab-btn-goals" role="tab" aria-selected="false" aria-controls="tab-goals" data-tab="goals" type="button">Goals &amp; Perks</button>
+          <button class="tab-btn" id="tab-btn-payments" role="tab" aria-selected="false" aria-controls="tab-payments" data-tab="payments" type="button">Payments</button>
+          <button class="tab-btn" id="tab-btn-discord" role="tab" aria-selected="false" aria-controls="tab-discord" data-tab="discord" type="button">Discord &amp; Alerts</button>
+          <button class="tab-btn" id="tab-btn-appearance" role="tab" aria-selected="false" aria-controls="tab-appearance" data-tab="appearance" type="button">Appearance</button>
+          <button class="tab-btn" id="tab-btn-system" role="tab" aria-selected="false" aria-controls="tab-system" data-tab="system" type="button">System &amp; Security</button>
+        </div>
+
+        <!-- Tab 1: Donations (Operations & Supporters) -->
+        <div class="tab-pane active" id="tab-donations" role="tabpanel" aria-labelledby="tab-btn-donations">
+          <div class="subtabs" role="tablist" aria-label="Donation views" data-subtab-group="donations">
+            <button class="subtab-btn active" id="subtab-btn-donations-ledger" role="tab" aria-selected="true" aria-controls="subtab-donations-ledger" data-subtab="donations-ledger" type="button">Pledges &amp; Ledger</button>
+            <button class="subtab-btn" id="subtab-btn-donations-supporters" role="tab" aria-selected="false" aria-controls="subtab-donations-supporters" data-subtab="donations-supporters" type="button">Supporters &amp; Perks</button>
+          </div>
+
+          <div class="subtab-pane active" id="subtab-donations-ledger" role="tabpanel" aria-labelledby="subtab-btn-donations-ledger" data-subtab-group="donations">
+            <div id="pending-pledges-section" class="pending-queue-card hidden">
+              <div class="pending-queue-head">
+                <strong>Pending pledges awaiting confirmation</strong>
+                <small class="help-text">Edit if needed, verify payment arrived, then Approve (or Approve silently without a Discord ping).</small>
+              </div>
+              <div id="pending-pledges-list" class="pending-pledges-list"></div>
+            </div>
+
+            <form id="donation-form" class="admin-form">
+              <input type="hidden" id="editing-donation-id" value="" />
+              <div class="form-grid">
+                <div class="form-row">
+                  <label for="donor-name">Supporter name</label>
+                  <input id="donor-name" type="text" placeholder="e.g. Uncle Bob" maxlength="100" required />
+                </div>
+                <div class="form-row">
+                  <label for="donation-amount">Amount</label>
+                  <input id="donation-amount" type="number" step="0.01" min="0.01" placeholder="50.00" required />
+                </div>
+                <div class="form-row">
+                  <label for="donation-date">Date</label>
+                  <input id="donation-date" type="date" required />
+                </div>
+                <div class="form-row">
+                  <label for="donation-year-override">Fundraiser year</label>
+                  <input id="donation-year-override" type="number" min="2000" max="2100" placeholder="Auto from date" />
+                </div>
+                <div class="form-row">
+                  <label for="donation-method">Method</label>
+                  <input id="donation-method" type="text" list="method-suggestions" placeholder="Venmo, Zelle, Cash…" maxlength="40" />
+                  <datalist id="method-suggestions">
+                    <option value="Venmo"></option>
+                    <option value="Zelle"></option>
+                    <option value="PayPal"></option>
+                    <option value="Cash App"></option>
+                    <option value="Apple Cash"></option>
+                    <option value="Ko-fi"></option>
+                    <option value="Cash"></option>
+                    <option value="Bank Transfer"></option>
+                  </datalist>
+                </div>
+                <div class="form-row">
+                  <label for="donation-note">Note (optional)</label>
+                  <input id="donation-note" type="text" placeholder="e.g. Thanks for the Plex server!" maxlength="280" />
+                </div>
+              </div>
+              <div class="checkbox-inline-group">
+                <label class="checkbox-row">
+                  <input id="donation-anon" type="checkbox" />
+                  <span>Display publicly as <b>Anonymous Friend</b></span>
+                </label>
+                <label class="checkbox-row">
+                  <input id="donation-recurring" type="checkbox" />
+                  <span>Recurring monthly commitment</span>
+                </label>
+              </div>
+              <div class="form-actions">
+                <button id="donation-submit-btn" class="btn btn-primary" type="submit">Add donation</button>
+                <button id="donation-cancel-btn" class="btn btn-ghost hidden" type="button">Cancel edit</button>
+              </div>
+              <p id="donation-form-msg" class="form-msg hidden" aria-live="polite"></p>
+            </form>
+
+            <div class="table-header-bar">
+              <h3>Donations for <span id="admin-table-year">2026</span></h3>
+              <a id="export-csv-link" class="btn btn-secondary btn-sm" href="/api/admin/donations/export">Export CSV</a>
+            </div>
+
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Supporter</th>
+                    <th>Amount</th>
+                    <th>Method</th>
+                    <th>Note</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="admin-donations-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="subtab-pane" id="subtab-donations-supporters" role="tabpanel" aria-labelledby="subtab-btn-donations-supporters" data-subtab-group="donations">
+            <div class="admin-section">
+              <div class="admin-section-head">
+                <div>
+                  <strong>Supporter aliases &amp; Discord linking</strong>
+                  <small class="help-text">Merge alternate names or Discord user IDs into one canonical supporter for accurate leaderboards &amp; streaks.</small>
+                </div>
+              </div>
+              <form id="alias-form" class="alias-form-grid">
+                <input id="alias-raw-name" type="text" maxlength="100" placeholder="Alias (e.g. @alex-venmo)" required />
+                <input id="alias-canonical-name" type="text" maxlength="100" placeholder="Canonical name (e.g. Alex)" required />
+                <input id="alias-discord-id" type="text" maxlength="20" placeholder="Discord user ID (optional)" />
+                <button class="btn btn-secondary btn-sm" type="submit">Add alias</button>
+              </form>
+              <div id="aliases-list" class="aliases-list"></div>
+            </div>
+
+            <div class="form-divider" style="margin:20px 0"></div>
+
+            <div class="admin-section">
+              <div class="admin-section-head">
+                <div>
+                  <strong>Perk fulfillment checklist</strong>
+                  <small class="help-text">Track which supporters have received unlocked perks for the selected year. Configure tiers under <button class="inline-tab-link" type="button" data-jump-tab="goals" data-jump-subtab="goals-perks">Goals &amp; Perks</button>.</small>
+                </div>
+                <span id="perk-fulfillment-count" class="badge hidden">0/0 fulfilled</span>
+              </div>
+              <p id="perk-fulfillment-empty" class="muted-note">No supporters have unlocked perks for this year yet.</p>
+              <div id="perk-fulfillment-details" class="hidden">
+                <div id="perk-fulfillment-list" class="perk-fulfillment-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Goals & Perks (Campaign Targets, Wallos & Incentives) -->
+        <div class="tab-pane" id="tab-goals" role="tabpanel" aria-labelledby="tab-btn-goals">
+          <div class="subtabs" role="tablist" aria-label="Goal categories" data-subtab-group="goals">
+            <button class="subtab-btn active" id="subtab-btn-goals-target" role="tab" aria-selected="true" aria-controls="subtab-goals-target" data-subtab="goals-target" type="button">Target &amp; Wallos</button>
+            <button class="subtab-btn" id="subtab-btn-goals-milestones" role="tab" aria-selected="false" aria-controls="subtab-goals-milestones" data-subtab="goals-milestones" type="button">Milestones &amp; Extras</button>
+            <button class="subtab-btn" id="subtab-btn-goals-perks" role="tab" aria-selected="false" aria-controls="subtab-goals-perks" data-subtab="goals-perks" type="button">Perks</button>
+          </div>
+
+          <form id="goals-form" class="admin-form">
+            <!-- Sub-view 2a: Target & Wallos -->
+            <div class="subtab-pane active" id="subtab-goals-target" role="tabpanel" aria-labelledby="subtab-btn-goals-target" data-subtab-group="goals">
+              <div class="admin-section">
+                <div class="admin-section-head">
+                  <div>
+                    <strong>Active fundraiser year</strong>
+                    <small class="help-text">Controls the active campaign year for new pledges and Jan 1 rollover (using the timezone in <button class="inline-tab-link" type="button" data-jump-tab="system" data-jump-subtab="system-general">System &amp; Security</button>).</small>
+                  </div>
+                </div>
+                <div class="form-grid">
+                  <div class="form-row">
+                    <label for="active-year-mode-group">Active year mode</label>
+                    <div class="segmented-control" id="active-year-mode-group" role="radiogroup" aria-label="Active year mode">
+                      <button type="button" role="radio" aria-checked="true" class="segment-btn active" data-value="auto">Auto (current year)</button>
+                      <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="manual">Manual</button>
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <label for="setting-year">Manual active year</label>
+                    <input id="setting-year" type="number" min="2000" max="2100" required />
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-divider"></div>
+
+              <div class="admin-section">
+                <div class="admin-section-head">
+                  <div>
+                    <strong>Wallos sync &amp; yearly target</strong>
+                    <small class="help-text">Sync annual operating costs automatically from Wallos, or set a manual yearly target.</small>
+                  </div>
+                </div>
+
+                <div class="status-strip" id="wallos-status-card"></div>
+
+                <div class="form-row">
+                  <label for="wallos-url">Wallos instance URL</label>
+                  <input id="wallos-url" type="url" placeholder="https://wallos.yourdomain.com or http://wallos:80" />
+                  <small class="help-text">Base URL of your Wallos server (re-enter API key below if changing this URL).</small>
+                </div>
+
+                <div class="form-row">
+                  <label for="wallos-api-key">Wallos API key <span id="wallos-key-badge" class="badge hidden">Saved</span></label>
+                  <input id="wallos-api-key" type="password" placeholder="Leave blank to keep existing key" autocomplete="off" />
+                  <small class="help-text">Found in Wallos under <b>Profile → API Key</b>.</small>
+                </div>
+
+                <div class="form-grid">
+                  <div class="form-row">
+                    <label for="wallos-category-filter">Category filter (optional)</label>
+                    <input id="wallos-category-filter" type="text" list="wallos-category-options" placeholder="All active subscriptions" />
+                    <datalist id="wallos-category-options"></datalist>
+                    <small class="help-text">Filter by a Wallos category name, or leave empty for all.</small>
+                  </div>
+                  <div class="form-row">
+                    <label for="target-override">Manual goal override (optional)</label>
+                    <input id="target-override" type="number" step="0.01" min="0" placeholder="Auto from Wallos" />
+                    <small class="help-text">Overrides the Wallos yearly total when set.</small>
+                  </div>
+                </div>
+
+                <div class="form-actions">
+                  <button id="test-wallos-btn" class="btn btn-secondary btn-sm" type="button">Test Wallos</button>
+                  <button id="clear-wallos-key-btn" class="btn btn-ghost btn-sm" type="button">Clear API key</button>
+                </div>
+
+                <div class="notice-bar notice-info" id="year-snapshot-card">
+                  <div>
+                    <strong>Year-end goal snapshot (<span id="snapshot-year-label">2026</span>)</strong>
+                    <p id="snapshot-status-desc" class="help-text">Freeze this year's target so future Wallos subscription edits never change historical goals.</p>
+                  </div>
+                  <div class="form-actions">
+                    <button id="freeze-year-btn" class="btn btn-secondary btn-sm" type="button">Freeze year target</button>
+                    <button id="unfreeze-year-btn" class="btn btn-ghost btn-sm hidden" type="button">Unfreeze</button>
+                  </div>
+                </div>
+
+                <div id="rollover-card" class="notice-bar notice-info hidden">
+                  <div>
+                    <strong>Surplus ready to roll over</strong>
+                    <p id="rollover-desc" class="help-text"></p>
+                    <p id="rollover-msg" class="form-msg hidden" aria-live="polite"></p>
+                  </div>
+                  <button id="rollover-btn" class="btn btn-secondary btn-sm" type="button">Roll over surplus</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sub-view 2b: Milestones & Extras -->
+            <div class="subtab-pane" id="subtab-goals-milestones" role="tabpanel" aria-labelledby="subtab-btn-goals-milestones" data-subtab-group="goals">
+              <div class="admin-section">
+                <div class="admin-section-head">
+                  <div>
+                    <strong>Funding milestones</strong>
+                    <small class="help-text">Auto-generated from synced Wallos subscriptions unless overridden. Shown on both the portal and Discord.</small>
+                  </div>
+                  <label class="checkbox-row">
+                    <input id="setting-show-milestones" type="checkbox" />
+                    <span>Show on page</span>
+                  </label>
+                </div>
+
+                <div class="segmented-control" id="milestones-mode-group" role="radiogroup" aria-label="Milestones mode">
+                  <button type="button" role="radio" aria-checked="true" class="segment-btn active" data-mode="auto">Auto (from Wallos)</button>
+                  <button type="button" role="radio" aria-checked="false" class="segment-btn" data-mode="custom">Custom override</button>
+                </div>
+
+                <div id="milestones-auto-panel" class="milestones-subpanel">
+                  <ul id="milestones-auto-preview" class="milestone-preview-list"></ul>
+                  <div class="form-actions">
+                    <button id="copy-auto-milestones-btn" class="btn btn-secondary btn-sm" type="button">Customize these</button>
+                  </div>
+                </div>
+
+                <div id="milestones-custom-panel" class="milestones-subpanel hidden">
+                  <div id="milestones-editor-rows" class="milestones-editor-rows"></div>
+                  <div class="form-actions">
+                    <button id="add-milestone-btn" class="btn btn-secondary btn-sm" type="button">Add milestone</button>
+                    <button id="reset-milestones-from-auto-btn" class="btn btn-ghost btn-sm" type="button">Load from auto</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-divider"></div>
+
+              <div class="admin-section">
+                <div class="admin-section-head">
+                  <div>
+                    <strong>Stretch goal &amp; fair share</strong>
+                    <small class="help-text">Optional extras shown on the thermometer, Donate modal, and Discord embed.</small>
+                  </div>
+                </div>
+
+                <label class="checkbox-row">
+                  <input id="stretch-goal-enabled" type="checkbox" />
+                  <span>Enable stretch goal once 100% of the yearly goal is met</span>
+                </label>
+
+                <div class="form-grid">
+                  <div class="form-row">
+                    <label for="stretch-goal-label">Stretch goal label</label>
+                    <input id="stretch-goal-label" type="text" maxlength="80" placeholder="e.g. Extra 18TB parity drive" />
+                  </div>
+                  <div class="form-row">
+                    <label for="stretch-goal-amount">Stretch goal extra amount</label>
+                    <input id="stretch-goal-amount" type="number" step="0.01" min="0" placeholder="e.g. 250.00" />
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <label for="fair-share-users">Active server users for fair-share note (optional)</label>
+                  <input id="fair-share-users" type="number" min="0" max="10000" step="1" placeholder="e.g. 8 (leave blank to hide)" />
+                  <small class="help-text">Shows a gentle per-person benchmark in the Donate modal and Discord.</small>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sub-view 2c: Perks -->
+            <div class="subtab-pane" id="subtab-goals-perks" role="tabpanel" aria-labelledby="subtab-btn-goals-perks" data-subtab-group="goals">
+              <div class="admin-section">
+                <div class="admin-section-head">
+                  <div>
+                    <strong>Supporter perks &amp; unlocks</strong>
+                    <small class="help-text">Optional Kickstarter-style tiers shown on the portal, Donate modal, and Discord. Track deliveries under <button class="inline-tab-link" type="button" data-jump-tab="donations" data-jump-subtab="donations-supporters">Donations → Supporters &amp; Perks</button>.</small>
+                  </div>
+                  <label class="checkbox-row">
+                    <input id="perks-enabled" type="checkbox" />
+                    <span>Enable perks</span>
+                  </label>
+                </div>
+
+                <div class="form-row">
+                  <label for="perks-title">Section title</label>
+                  <input id="perks-title" type="text" maxlength="80" placeholder="Supporter Perks" />
+                </div>
+
+                <div class="form-row">
+                  <label for="perks-intro">Free-server / optional donation message</label>
+                  <textarea id="perks-intro" rows="2" maxlength="320" placeholder="This server is always free for friends &amp; family — chipping in is completely optional, but unlocks extra perks as a thank-you!"></textarea>
+                </div>
+
+                <div id="perks-editor-rows" class="perks-editor-rows"></div>
+
+                <div class="form-actions">
+                  <button id="add-perk-btn" class="btn btn-secondary btn-sm" type="button">Add unlock tier</button>
+                  <button id="load-example-perks-btn" class="btn btn-ghost btn-sm" type="button">Load example tiers</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-footer-bar">
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Save goals &amp; sync</button>
+              </div>
+              <p id="goals-form-msg" class="form-msg hidden" aria-live="polite"></p>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tab 3: Payments (Payout Methods & Automated Webhooks) -->
+        <div class="tab-pane" id="tab-payments" role="tabpanel" aria-labelledby="tab-btn-payments">
+          <form id="payments-form" class="admin-form">
+            <div class="admin-section">
+              <div class="admin-section-head">
+                <div>
+                  <strong>Direct portal donations</strong>
+                  <small class="help-text">Add any handles you accept — changing payout handles or URLs requires confirming your current password.</small>
+                </div>
+                <label class="checkbox-row">
+                  <input id="setting-payments-enabled" type="checkbox" />
+                  <span>Show Chip in button</span>
+                </label>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-row">
+                  <label for="pay-venmo">Venmo handle</label>
+                  <input id="pay-venmo" type="text" placeholder="your-venmo (without @)" maxlength="80" />
+                </div>
+                <div class="form-row">
+                  <label for="pay-paypal">PayPal.Me username</label>
+                  <input id="pay-paypal" type="text" placeholder="yourname" maxlength="120" />
+                </div>
+                <div class="form-row">
+                  <label for="pay-cashapp">Cash App cashtag</label>
+                  <input id="pay-cashapp" type="text" placeholder="yourtag (without $)" maxlength="80" />
+                </div>
+                <div class="form-row">
+                  <label for="pay-zelle">Zelle email or phone</label>
+                  <input id="pay-zelle" type="text" placeholder="you@example.com" maxlength="120" />
+                </div>
+                <div class="form-row">
+                  <label for="pay-apple-cash">Apple Cash contact</label>
+                  <input id="pay-apple-cash" type="text" placeholder="Apple ID or phone" maxlength="120" />
+                </div>
+                <div class="form-row">
+                  <label for="pay-presets">Preset amounts (comma-separated)</label>
+                  <input id="pay-presets" type="text" placeholder="10, 25, 50, 100" />
+                </div>
+                <div class="form-row">
+                  <label for="pay-custom-label">Custom link label (optional)</label>
+                  <input id="pay-custom-label" type="text" placeholder="e.g. Ko-fi or Stripe" maxlength="40" />
+                </div>
+                <div class="form-row">
+                  <label for="pay-custom-url">Custom payment URL (optional)</label>
+                  <input id="pay-custom-url" type="url" placeholder="https://ko-fi.com/yourname" maxlength="300" />
+                </div>
+              </div>
+
+              <div id="payout-reauth-row" class="notice-bar notice-warn hidden">
+                <div class="form-row" style="width:100%">
+                  <label for="payout-current-password">Confirm current password to update payout handles</label>
+                  <input id="payout-current-password" type="password" autocomplete="current-password" placeholder="Enter your admin password" />
+                </div>
+              </div>
+            </div>
+
+            <div class="form-divider"></div>
+
+            <div class="admin-section">
+              <div class="admin-section-head">
+                <div>
+                  <strong>Ko-fi automatic donation logging</strong>
+                  <small class="help-text">Automatically logs verified Ko-fi gifts. Set your Ko-fi webhook URL to <code id="kofi-webhook-url">/api/webhooks/kofi</code> (domain from <button class="inline-tab-link" type="button" data-jump-tab="system" data-jump-subtab="system-general">System &amp; Security</button>).</small>
+                </div>
+                <span id="kofi-token-badge" class="badge hidden">Configured</span>
+              </div>
+              <div class="form-row">
+                <label for="kofi-token">Ko-fi verification token</label>
+                <input id="kofi-token" type="password" placeholder="Leave blank to keep existing token" autocomplete="off" />
+              </div>
+              <div class="form-actions">
+                <button id="clear-kofi-token-btn" class="btn btn-ghost btn-sm" type="button">Clear Ko-fi token</button>
+              </div>
+            </div>
+
+            <div class="form-footer-bar">
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Save payment settings</button>
+              </div>
+              <p id="payments-form-msg" class="form-msg hidden" aria-live="polite"></p>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tab 4: Discord & Alerts (Community Broadcasts & Admin Push Notifications) -->
+        <div class="tab-pane" id="tab-discord" role="tabpanel" aria-labelledby="tab-btn-discord">
+          <div class="subtabs" role="tablist" aria-label="Discord and alert views" data-subtab-group="discord">
+            <button class="subtab-btn active" id="subtab-btn-discord-connection" role="tab" aria-selected="true" aria-controls="subtab-discord-connection" data-subtab="discord-connection" type="button">Connection &amp; Rules</button>
+            <button class="subtab-btn" id="subtab-btn-discord-studio" role="tab" aria-selected="false" aria-controls="subtab-discord-studio" data-subtab="discord-studio" type="button">Message &amp; Image</button>
+            <button class="subtab-btn" id="subtab-btn-discord-push" role="tab" aria-selected="false" aria-controls="subtab-discord-push" data-subtab="discord-push" type="button">Push Alerts</button>
+          </div>
+
+          <form id="discord-alerts-form" class="admin-form">
+            <!-- Sub-view 4a: Connection & Rules -->
+            <div class="subtab-pane active" id="subtab-discord-connection" role="tabpanel" aria-labelledby="subtab-btn-discord-connection" data-subtab-group="discord">
+              <div class="admin-section">
+                <div class="admin-section-head">
+                  <div>
+                    <strong>Discord bot &amp; webhooks</strong>
+                    <small class="help-text">Connect a Bot for interactive buttons or use Webhooks. Portal links use the canonical URL from <button class="inline-tab-link" type="button" data-jump-tab="system" data-jump-subtab="system-general">System &amp; Security</button>.</small>
+                  </div>
+                  <span id="discord-pinned-status" class="muted-note"></span>
+                </div>
+
+                <div class="discord-bot-card">
+                  <div class="discord-bot-card-head">
+                    <strong>Interactive Discord Bot (native Chip in button, /fundraiser &amp; DM)</strong>
+                    <span id="discord-bot-status" class="badge">Not configured</span>
+                  </div>
+                  <small class="help-text">Connects outbound to Discord. Adds interactive <b>Chip in</b>, <b>I sent it</b>, optional message pinning, and thank-you DMs.</small>
+
+                  <div class="form-grid">
+                    <div class="form-row">
+                      <label for="discord-bot-token">Bot token <span id="discord-bot-token-badge" class="badge hidden">Saved</span></label>
+                      <input id="discord-bot-token" type="password" placeholder="Leave blank to keep existing token" autocomplete="off" />
+                      <small class="help-text" id="discord-bot-token-preview"></small>
+                    </div>
+                    <div class="form-row">
+                      <label for="discord-channel-id">Target channel ID</label>
+                      <input id="discord-channel-id" type="text" inputmode="numeric" maxlength="24" placeholder="123456789012345678" />
+                      <small class="help-text">Enable Developer Mode in Discord → right-click channel → Copy Channel ID.</small>
+                    </div>
+                  </div>
+
+                  <div class="form-actions">
+                    <button id="discord-test-bot-btn" class="btn btn-secondary btn-sm" type="button">Test bot</button>
+                    <button id="clear-discord-bot-btn" class="btn btn-danger-ghost" type="button">Clear bot</button>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <label for="discord-webhook-url">
+                    Public channel webhook URL
+                    <span id="discord-webhook-badge" class="badge hidden">Saved</span>
+                  </label>
+                  <input id="discord-webhook-url" type="password" placeholder="https://discord.com/api/webhooks/..." autocomplete="off" />
+                  <small class="help-text" id="discord-webhook-preview"></small>
+                </div>
+
+                <div class="form-row">
+                  <label for="discord-admin-webhook-url">
+                    Admin channel webhook URL (pending pledges &amp; security alerts)
+                    <span id="discord-admin-webhook-badge" class="badge hidden">Saved</span>
+                  </label>
+                  <input id="discord-admin-webhook-url" type="password" placeholder="https://discord.com/api/webhooks/..." autocomplete="off" />
+                  <small class="help-text" id="discord-admin-webhook-preview">Notifies you privately for pending gifts, login alerts, and sensitive changes.</small>
+                </div>
+
+                <div class="form-row">
+                  <label for="discord-announcements-webhook-url">
+                    Optional: Separate announcements webhook URL (donations &amp; milestones)
+                    <span id="discord-announcements-webhook-badge" class="badge hidden">Saved</span>
+                  </label>
+                  <input id="discord-announcements-webhook-url" type="password" placeholder="https://discord.com/api/webhooks/..." autocomplete="off" />
+                  <small class="help-text" id="discord-announcements-webhook-preview">Keeps your pinned thermometer channel clean by posting celebrations elsewhere.</small>
+                </div>
+
+                <div class="form-actions">
+                  <button id="discord-test-btn" class="btn btn-secondary btn-sm" type="button">Test public</button>
+                  <button id="discord-test-admin-btn" class="btn btn-secondary btn-sm" type="button">Test admin</button>
+                  <button id="clear-public-webhook-btn" class="btn btn-danger-ghost" type="button">Clear public</button>
+                  <button id="clear-admin-webhook-btn" class="btn btn-danger-ghost" type="button">Clear admin</button>
+                </div>
+              </div>
+
+              <div class="form-divider"></div>
+
+              <div class="admin-section">
+                <div class="admin-section-head">
+                  <strong>Automation &amp; event triggers</strong>
+                </div>
+                <label class="checkbox-row"><input id="discord-auto-update" type="checkbox" /><span>Keep pinned thermometer message updated automatically</span></label>
+                <label class="checkbox-row"><input id="discord-pin-message" type="checkbox" /><span>Auto-pin thermometer message in Discord channel (Bot mode, requires Manage Messages)</span></label>
+                <label class="checkbox-row"><input id="discord-dm-on-approve" type="checkbox" /><span>Send a private thank-you DM when a Discord pledge is approved (Bot mode)</span></label>
+                <label class="checkbox-row"><input id="discord-notify-donations" type="checkbox" /><span>Post a message when a new donation is approved</span></label>
+                <label class="checkbox-row"><input id="discord-notify-milestones" type="checkbox" /><span>Announce when a milestone or 100% goal is reached</span></label>
+              </div>
+            </div>
+
+            <!-- Sub-view 4b: Message & Image Studio -->
+            <div class="subtab-pane" id="subtab-discord-studio" role="tabpanel" aria-labelledby="subtab-btn-discord-studio" data-subtab-group="discord">
+              <div class="discord-elements-card">
+                <div class="discord-elements-head">
+                  <div>
+                    <strong>Message elements</strong>
+                    <small class="help-text">Choose which sections appear in the pinned Discord thermometer message.</small>
+                  </div>
+                  <div class="discord-elements-presets">
+                    <button id="discord-elements-all-btn" class="btn btn-secondary btn-sm" type="button">Show all</button>
+                    <button id="discord-elements-compact-btn" class="btn btn-ghost btn-sm" type="button">Compact</button>
+                  </div>
+                </div>
+
+                <div id="discord-elements-grid" class="discord-elements-grid">
+                  <label class="checkbox-row"><input id="discord-el-progress_bar" data-discord-element="progress_bar" type="checkbox" /><span>Text progress bar</span></label>
+                  <label class="checkbox-row"><input id="discord-el-raised_summary" data-discord-element="raised_summary" type="checkbox" /><span>Raised &amp; remaining totals</span></label>
+                  <label class="checkbox-row"><input id="discord-el-stretch_goal" data-discord-element="stretch_goal" type="checkbox" /><span>Stretch goal progress</span></label>
+                  <label class="checkbox-row"><input id="discord-el-portal_link" data-discord-element="portal_link" type="checkbox" /><span>Live portal link</span></label>
+                  <label class="checkbox-row"><input id="discord-el-milestones" data-discord-element="milestones" type="checkbox" /><span>Milestones list</span></label>
+                  <label class="checkbox-row"><input id="discord-el-leaderboard" data-discord-element="leaderboard" type="checkbox" /><span>Top supporters</span></label>
+                  <label class="checkbox-row"><input id="discord-el-payment_links" data-discord-element="payment_links" type="checkbox" /><span>Payment links &amp; handles</span></label>
+                  <label class="checkbox-row"><input id="discord-el-fair_share" data-discord-element="fair_share" type="checkbox" /><span>Fair share estimate</span></label>
+                  <label class="checkbox-row"><input id="discord-el-thermometer_image" data-discord-element="thermometer_image" type="checkbox" /><span>Thermometer image</span></label>
+                  <label class="checkbox-row"><input id="discord-el-perks" data-discord-element="perks" type="checkbox" /><span>Supporter perks / unlocks</span></label>
+                  <label class="checkbox-row"><input id="discord-el-footer" data-discord-element="footer" type="checkbox" /><span>Supporter &amp; gift count footer</span></label>
+                  <label class="checkbox-row"><input id="discord-el-bot_buttons" data-discord-element="bot_buttons" type="checkbox" /><span>Interactive bot buttons</span></label>
+                </div>
+
+                <div class="form-row">
+                  <label for="discord-contribute-note">Discord contribution note (optional)</label>
+                  <input id="discord-contribute-note" type="text" maxlength="200" placeholder="e.g. Include your name in the memo or DM me after sending!" />
+                </div>
+              </div>
+
+              <div class="discord-elements-card">
+                <div class="discord-elements-head">
+                  <div>
+                    <strong>Thermometer image style &amp; details</strong>
+                    <small class="help-text">Customize the attached PNG layout, palette, and visible details (used in both Bot and Webhook modes).</small>
+                  </div>
+                </div>
+
+                <div class="thermo-config-row">
+                  <div class="thermo-config-group">
+                    <span class="thermo-config-label">Image layout</span>
+                    <div class="segmented-control" id="discord-img-layout-group" role="radiogroup" aria-label="Discord image layout">
+                      <button type="button" role="radio" aria-checked="true" class="segment-btn active" data-value="standard">Standard (Vertical)</button>
+                      <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="horizontal">Horizontal</button>
+                      <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="compact">Compact</button>
+                    </div>
+                  </div>
+                  <div class="thermo-config-group">
+                    <span class="thermo-config-label">Theme</span>
+                    <div class="segmented-control" id="discord-img-theme-group" role="radiogroup" aria-label="Discord image theme">
+                      <button type="button" role="radio" aria-checked="true" class="segment-btn active" data-value="light">Light</button>
+                      <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="dark">Dark</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="thermo-config-group">
+                  <span class="thermo-config-label">Accent color</span>
+                  <div class="segmented-control" id="discord-img-accent-group" role="radiogroup" aria-label="Discord image accent">
+                    <button type="button" role="radio" aria-checked="true" class="segment-btn active" data-value="terracotta"><span class="accent-swatch swatch-terracotta"></span>Terracotta</button>
+                    <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="forest"><span class="accent-swatch swatch-forest"></span>Forest</button>
+                    <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="brass"><span class="accent-swatch swatch-brass"></span>Brass</button>
+                    <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="ocean"><span class="accent-swatch swatch-ocean"></span>Ocean</button>
+                  </div>
+                </div>
+
+                <div id="discord-img-options-grid" class="discord-elements-grid">
+                  <label class="checkbox-row"><input id="discord-img-show_scale" data-discord-img-opt="show_scale" type="checkbox" /><span>Percentage scale ticks</span></label>
+                  <label class="checkbox-row"><input id="discord-img-show_metrics" data-discord-img-opt="show_metrics" type="checkbox" /><span>Remaining, supporters &amp; gifts</span></label>
+                  <label class="checkbox-row"><input id="discord-img-show_milestones" data-discord-img-opt="show_milestones" type="checkbox" /><span>Milestones &amp; tube markers</span></label>
+                  <label class="checkbox-row"><input id="discord-img-show_top_supporters" data-discord-img-opt="show_top_supporters" type="checkbox" /><span>Top supporters</span></label>
+                  <label class="checkbox-row"><input id="discord-img-show_stretch_goal" data-discord-img-opt="show_stretch_goal" type="checkbox" /><span>Stretch goal bar</span></label>
+                  <label class="checkbox-row"><input id="discord-img-show_footer" data-discord-img-opt="show_footer" type="checkbox" /><span>Bottom footer strip</span></label>
+                </div>
+              </div>
+
+              <div class="discord-preview-wrap">
+                <div class="discord-preview-head">
+                  <small class="help-text">Live Discord message preview</small>
+                  <a id="discord-open-png-link" class="text-link" href="/api/og-image.png" target="_blank" rel="noopener noreferrer">Open full PNG</a>
+                </div>
+                <div id="discord-embed-preview" class="discord-embed-preview">
+                  <div id="discord-preview-title" class="discord-preview-title"></div>
+                  <div id="discord-preview-desc" class="discord-preview-desc"></div>
+                  <div id="discord-preview-fields" class="discord-preview-fields"></div>
+                  <img id="discord-og-preview" class="discord-og-preview" alt="Live thermometer PNG preview" />
+                  <div id="discord-preview-footer" class="discord-preview-footer"></div>
+                </div>
+                <div id="discord-preview-buttons" class="discord-preview-buttons hidden"></div>
+              </div>
+
+              <div class="form-actions">
+                <button id="discord-sync-btn" class="btn btn-secondary btn-sm" type="button">Post / update thermometer</button>
+                <button id="discord-new-msg-btn" class="btn btn-ghost btn-sm" type="button">Post fresh message</button>
+              </div>
+            </div>
+
+            <!-- Sub-view 4c: Push Alerts (ntfy / Gotify) -->
+            <div class="subtab-pane" id="subtab-discord-push" role="tabpanel" aria-labelledby="subtab-btn-discord-push" data-subtab-group="discord">
+              <div class="admin-section">
+                <div class="admin-section-head">
+                  <div>
+                    <strong>Self-hosted admin push alerts (ntfy / Gotify)</strong>
+                    <small class="help-text">Optional push alerts for pending pledges and security events — fires alongside the Admin Discord webhook in <button class="inline-tab-link" type="button" data-jump-tab="discord" data-jump-subtab="discord-connection">Connection &amp; Rules</button>.</small>
+                  </div>
+                </div>
+                <div class="form-grid">
+                  <div class="form-row">
+                    <label for="ntfy-url">ntfy topic URL</label>
+                    <input id="ntfy-url" type="url" placeholder="https://ntfy.yourdomain.com/fundraiser" />
+                  </div>
+                  <div class="form-row">
+                    <label for="ntfy-token">ntfy access token <span id="ntfy-token-badge" class="badge hidden">Saved</span></label>
+                    <input id="ntfy-token" type="password" placeholder="Optional Bearer token" autocomplete="off" />
+                  </div>
+                  <div class="form-row">
+                    <label for="gotify-url">Gotify base URL</label>
+                    <input id="gotify-url" type="url" placeholder="https://gotify.yourdomain.com" />
+                  </div>
+                  <div class="form-row">
+                    <label for="gotify-token">Gotify app token <span id="gotify-token-badge" class="badge hidden">Saved</span></label>
+                    <input id="gotify-token" type="password" placeholder="Optional app token" autocomplete="off" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-footer-bar">
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Save Discord &amp; alert settings</button>
+              </div>
+              <p id="discord-action-msg" class="form-msg hidden" aria-live="polite"></p>
+              <p id="discord-alerts-form-msg" class="form-msg hidden" aria-live="polite"></p>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tab 5: Appearance (Public Portal Branding, Thermometer & Homelab Widgets) -->
+        <div class="tab-pane" id="tab-appearance" role="tabpanel" aria-labelledby="tab-btn-appearance">
+          <form id="appearance-form" class="admin-form">
+            <div class="admin-section">
+              <div class="admin-section-head">
+                <div>
+                  <strong>Branding &amp; public display</strong>
+                  <small class="help-text">Controls the masthead copy, fallback currency formatting, and public cost breakdown visibility.</small>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label for="setting-title">Page title</label>
+                <input id="setting-title" type="text" maxlength="80" required />
+              </div>
+              <div class="form-row">
+                <label for="setting-subtitle">Subtitle</label>
+                <input id="setting-subtitle" type="text" maxlength="200" />
+              </div>
+              <div class="form-grid">
+                <div class="form-row">
+                  <label for="setting-currency-symbol">Fallback currency symbol</label>
+                  <input id="setting-currency-symbol" type="text" maxlength="5" />
+                  <small class="help-text">Used when Wallos isn't connected or doesn't supply a currency symbol.</small>
+                </div>
+              </div>
+              <label class="checkbox-row">
+                <input id="setting-show-breakdown" type="checkbox" />
+                <span>Show Wallos subscription cost breakdown publicly</span>
+              </label>
+            </div>
+
+            <div class="form-divider"></div>
+
+            <div class="admin-section">
+              <div class="admin-section-head">
+                <div>
+                  <strong>Portal thermometer</strong>
+                  <small class="help-text">Customize how the thermometer and hero progress appear on the public portal.</small>
+                </div>
+              </div>
+
+              <div class="thermo-config-card">
+                <div class="thermo-config-row">
+                  <div class="thermo-config-group">
+                    <span class="thermo-config-label">Layout</span>
+                    <div class="segmented-control" id="portal-thermo-layout-group" role="radiogroup" aria-label="Portal thermometer layout">
+                      <button type="button" role="radio" aria-checked="true" class="segment-btn active" data-value="vertical">Vertical</button>
+                      <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="horizontal">Horizontal</button>
+                      <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="compact">Compact</button>
+                    </div>
+                  </div>
+                  <div class="thermo-config-group">
+                    <span class="thermo-config-label">Accent color</span>
+                    <div class="segmented-control" id="portal-thermo-accent-group" role="radiogroup" aria-label="Portal thermometer accent">
+                      <button type="button" role="radio" aria-checked="true" class="segment-btn active" data-value="terracotta"><span class="accent-swatch swatch-terracotta"></span>Terracotta</button>
+                      <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="forest"><span class="accent-swatch swatch-forest"></span>Forest</button>
+                      <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="brass"><span class="accent-swatch swatch-brass"></span>Brass</button>
+                      <button type="button" role="radio" aria-checked="false" class="segment-btn" data-value="ocean"><span class="accent-swatch swatch-ocean"></span>Ocean</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="portal-thermo-options-grid" class="discord-elements-grid">
+                  <label class="checkbox-row"><input id="portal-thermo-show_scale" data-portal-thermo-opt="show_scale" type="checkbox" /><span>Percentage scale ticks</span></label>
+                  <label class="checkbox-row"><input id="portal-thermo-show_bulb" data-portal-thermo-opt="show_bulb" type="checkbox" /><span>Thermometer bulb</span></label>
+                  <label class="checkbox-row"><input id="portal-thermo-show_metrics" data-portal-thermo-opt="show_metrics" type="checkbox" /><span>Remaining, supporters &amp; gifts strip</span></label>
+                  <label class="checkbox-row"><input id="portal-thermo-show_percent_pill" data-portal-thermo-opt="show_percent_pill" type="checkbox" /><span>Percentage pill badge</span></label>
+                  <label class="checkbox-row"><input id="portal-thermo-show_source_badge" data-portal-thermo-opt="show_source_badge" type="checkbox" /><span>Target source &amp; sync info</span></label>
+                  <label class="checkbox-row"><input id="portal-thermo-show_celebration" data-portal-thermo-opt="show_celebration" type="checkbox" /><span>Confetti celebration at 100%</span></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-footer-bar">
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Save appearance settings</button>
+              </div>
+              <p id="appearance-form-msg" class="form-msg hidden" aria-live="polite"></p>
+            </div>
+          </form>
+
+          <div class="form-divider" style="margin:20px 0"></div>
+
+          <div class="admin-section">
+            <div class="admin-section-head">
+              <div>
+                <strong>Homelab widgets &amp; embeds</strong>
+                <small class="help-text">Embed in Homepage, Homarr, or Glance. Base domain is configured under <button class="inline-tab-link" type="button" data-jump-tab="system" data-jump-subtab="system-general">System &amp; Security</button>.</small>
+              </div>
+            </div>
+            <div class="widget-links-box">
+              <div><strong>SVG Badge:</strong> <code id="widget-badge-url">/api/badge.svg</code></div>
+              <div><strong>JSON Widget:</strong> <code id="widget-json-url">/api/widget</code></div>
+              <div><strong>Iframe Embed:</strong> <code id="widget-embed-url">/embed</code></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 6: System & Security (Deployment, Backups, Password & Audit Log) -->
+        <div class="tab-pane" id="tab-system" role="tabpanel" aria-labelledby="tab-btn-system">
+          <div class="subtabs" role="tablist" aria-label="System and security views" data-subtab-group="system">
+            <button class="subtab-btn active" id="subtab-btn-system-general" role="tab" aria-selected="true" aria-controls="subtab-system-general" data-subtab="system-general" type="button">Deployment &amp; Backups</button>
+            <button class="subtab-btn" id="subtab-btn-system-security" role="tab" aria-selected="false" aria-controls="subtab-system-security" data-subtab="system-security" type="button">Security &amp; Audit</button>
+          </div>
+
+          <!-- Sub-view 6a: Deployment & Backups -->
+          <div class="subtab-pane active" id="subtab-system-general" role="tabpanel" aria-labelledby="subtab-btn-system-general" data-subtab-group="system">
+            <form id="system-form" class="admin-form">
+              <div class="admin-section">
+                <div class="admin-section-head">
+                  <div>
+                    <strong>Instance deployment &amp; locale</strong>
+                    <small class="help-text">Core server URL and timezone settings used across webhooks, OpenGraph previews, widgets, and scheduled rollovers.</small>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <label for="public-base-url">Public portal URL (optional)</label>
+                  <input id="public-base-url" type="url" placeholder="https://fundraiser.yourdomain.com" />
+                  <small class="help-text">Recommended behind Nginx Proxy or Cloudflare Tunnel — used for CSRF origin checks, OpenGraph previews, Ko-fi webhooks, Homelab widgets, and Discord links.</small>
+                </div>
+                <div class="form-row">
+                  <label for="setting-timezone">Timezone (IANA)</label>
+                  <input id="setting-timezone" type="text" maxlength="64" placeholder="e.g. America/New_York" />
+                  <small class="help-text">Used for local pledge dates, backup timestamps, and Jan 1 active-year rollover.</small>
+                </div>
+              </div>
+
+              <div class="form-footer-bar">
+                <div class="form-actions">
+                  <button class="btn btn-primary" type="submit">Save system settings</button>
+                </div>
+                <p id="system-form-msg" class="form-msg hidden" aria-live="polite"></p>
+              </div>
+            </form>
+
+            <div class="form-divider" style="margin:20px 0"></div>
+
+            <div class="admin-section">
+              <div class="admin-section-head">
+                <div>
+                  <strong>Backups &amp; data export</strong>
+                  <small class="help-text">Create an on-disk SQLite snapshot or download a redacted JSON export of donations, aliases, and settings.</small>
+                </div>
+              </div>
+              <div class="form-actions">
+                <button id="create-backup-btn" class="btn btn-secondary btn-sm" type="button">Create SQLite backup</button>
+                <a class="btn btn-ghost btn-sm" href="/api/admin/backup/json">Download JSON export</a>
+              </div>
+              <p id="backup-msg" class="form-msg hidden" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <!-- Sub-view 6b: Security & Audit -->
+          <div class="subtab-pane" id="subtab-system-security" role="tabpanel" aria-labelledby="subtab-btn-system-security" data-subtab-group="system">
+            <form id="password-form" class="admin-form">
+              <div class="admin-section-head">
+                <div>
+                  <strong>Admin account security</strong>
+                  <small class="help-text">Changing your password automatically invalidates all other active sessions.</small>
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="form-row">
+                  <label for="pw-current">Current password</label>
+                  <input id="pw-current" type="password" autocomplete="current-password" required />
+                </div>
+                <div class="form-row">
+                  <label for="pw-new">New password (min 8 chars)</label>
+                  <input id="pw-new" type="password" minlength="8" maxlength="128" autocomplete="new-password" required />
+                </div>
+                <div class="form-row">
+                  <label for="pw-confirm">Confirm new password</label>
+                  <input id="pw-confirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" required />
+                </div>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Update password</button>
+              </div>
+              <p id="password-form-msg" class="form-msg hidden" aria-live="polite"></p>
+            </form>
+
+            <div class="form-divider" style="margin:20px 0"></div>
+
+            <details id="audit-log-details" class="kofi-details" open>
+              <summary>Recent security &amp; admin audit log</summary>
+              <div id="audit-log-list" class="audit-log-list">
+                <p class="muted-note">Loading recent events…</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

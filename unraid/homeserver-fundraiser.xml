@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>homeserver-fundraiser</Name>
+  <Repository>ghcr.io/perry-vha/homeserver-fundraiser:latest</Repository>
+  <Registry>https://github.com/perry-vha/homeserver-fundraiser/pkgs/container/homeserver-fundraiser</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/perry-vha/homeserver-fundraiser/issues</Support>
+  <Project>https://github.com/perry-vha/homeserver-fundraiser</Project>
+  <Overview>Self-hosted fundraising portal and animated donation thermometer for your homeserver, backed by the Wallos API and SQLite. Supports direct P2P payment links &amp; QR codes, Discord bot &amp; live PNG thermometers, supporter perks, ntfy/Gotify alerts, and homelab widgets.</Overview>
+  <Category>Tools: Productivity: Status:Stable</Category>
+  <WebUI>http://[IP]:[PORT:3080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/perry-vha/homeserver-fundraiser/main/unraid/homeserver-fundraiser.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/perry-vha/homeserver-fundraiser/main/public/favicon.svg</Icon>
+  <ExtraParams>--user 99:100 --security-opt=no-new-privileges:true --cap-drop=ALL</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="Web UI Port" Target="3080" Default="3080" Mode="tcp" Description="HTTP port for the Homeserver Fundraiser web UI and API." Type="Port" Display="always" Required="true" Mask="false">3080</Config>
+  <Config Name="Appdata Directory" Target="/app/data" Default="/mnt/user/appdata/homeserver-fundraiser" Mode="rw" Description="Persistent storage for the SQLite database (fundraiser.db) and automated daily backups." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/homeserver-fundraiser</Config>
+  <Config Name="Timezone" Target="TZ" Default="America/New_York" Mode="" Description="IANA timezone used for active fundraiser year and dates." Type="Variable" Display="always" Required="false" Mask="false">America/New_York</Config>
+  <Config Name="Public Base URL" Target="PUBLIC_BASE_URL" Default="" Mode="" Description="Optional canonical public URL (e.g. https://fund.example.com) used in Discord links and embeds." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Trust Proxy" Target="TRUST_PROXY" Default="uniquelocal" Mode="" Description="Express trust proxy setting (uniquelocal, loopback, or hop count) for reverse proxies." Type="Variable" Display="always" Required="false" Mask="false">uniquelocal</Config>
+  <Config Name="Trust Cloudflare" Target="TRUST_CLOUDFLARE" Default="1" Mode="" Description="Set to 1 if traffic enters via Cloudflare Tunnel or Cloudflare Proxy." Type="Variable" Display="always" Required="false" Mask="false">1</Config>
+  <Config Name="Automated Daily Backups" Target="AUTO_BACKUP" Default="1" Mode="" Description="Set to 1 to write daily SQLite snapshots (keeps last 7) under /app/data/backups." Type="Variable" Display="advanced" Required="false" Mask="false">1</Config>
+  <Config Name="Wallos URL (Optional Bootstrap)" Target="WALLOS_URL" Default="" Mode="" Description="Optional Wallos base URL (e.g. http://Wallos:80). Can also be configured in the Admin Dashboard." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Wallos API Key (Optional Bootstrap)" Target="WALLOS_API_KEY" Default="" Mode="" Description="Optional Wallos API key. Can also be configured in the Admin Dashboard." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Wallos Cache Minutes" Target="WALLOS_CACHE_MINUTES" Default="15" Mode="" Description="Minutes to cache Wallos API sync results in SQLite." Type="Variable" Display="advanced" Required="false" Mask="false">15</Config>
+  <Config Name="Session Secret (Optional)" Target="SESSION_SECRET" Default="" Mode="" Description="Optional fixed secret (min 16 chars) for signing admin session cookies. Auto-generated in SQLite if omitted." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+</Container>

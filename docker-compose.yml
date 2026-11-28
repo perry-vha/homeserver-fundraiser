@@ -1,0 +1,41 @@
+services:
+  homeserver-fundraiser:
+    image: ghcr.io/perry-vha/homeserver-fundraiser:latest
+    # Uncomment to build locally instead of pulling from GHCR:
+    # build: .
+    container_name: homeserver-fundraiser
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      # Bind to localhost by default so Nginx Proxy Manager / Cloudflare Tunnel proxies traffic safely
+      - "${BIND_HOST:-127.0.0.1}:3080:3080"
+    environment:
+      - PORT=3080
+      - TZ=${TZ:-UTC}
+      - TRUST_PROXY=${TRUST_PROXY:-uniquelocal}
+      - TRUST_CLOUDFLARE=${TRUST_CLOUDFLARE:-1}
+      - SESSION_SECRET=${SESSION_SECRET:-}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - WALLOS_URL=${WALLOS_URL:-}
+      - WALLOS_API_KEY=${WALLOS_API_KEY:-}
+      - WALLOS_CATEGORY_FILTER=${WALLOS_CATEGORY_FILTER:-}
+      - WALLOS_CACHE_MINUTES=${WALLOS_CACHE_MINUTES:-15}
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
+      - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
+      - DISCORD_ADMIN_WEBHOOK_URL=${DISCORD_ADMIN_WEBHOOK_URL:-}
+      - DISCORD_ANNOUNCEMENTS_WEBHOOK_URL=${DISCORD_ANNOUNCEMENTS_WEBHOOK_URL:-}
+      - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN:-}
+      - DISCORD_CHANNEL_ID=${DISCORD_CHANNEL_ID:-}
+      - NTFY_URL=${NTFY_URL:-}
+      - NTFY_TOKEN=${NTFY_TOKEN:-}
+      - GOTIFY_URL=${GOTIFY_URL:-}
+      - GOTIFY_TOKEN=${GOTIFY_TOKEN:-}
+      - DB_PATH=/app/data/fundraiser.db
+      - BACKUP_DIR=/app/data/backups
+      - AUTO_BACKUP=${AUTO_BACKUP:-1}
+    volumes:
+      - ./data:/app/data
