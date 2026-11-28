@@ -474,3 +474,136 @@ test('Phase 3 Features: covered_through, /api/badge.svg, /api/widget, aliases, p
     db.close();
   }
 });
+
+test('Discord @Supporter role auto-assigns on approval, revokes on delete, and supports manual endpoint', async () => {
+  const roleCalls = [];
+  const mockFetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.includes('/members/') && u.includes('/roles/')) {
+      roleCalls.push({ method: opts.method, url: u, auth: opts.headers?.Authorization });
+      return { ok: true, status: 204, text: async () => '' };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify({ id: '999999999999999999' }) };
+  };
+
+  const db = createDatabase(':memory:');
+  const app = createApp({ db, fetchImpl: mockFetch, enableDiscordBot: false });
+  const { cookie } = await setupAdmin(app);
+  try {
+    const guildId = '987654321098765432';
+    const roleId = '111222333444555666';
+    const userId = '123456789012345678';
+    const token = 'BotTokenExampleValueWithAtLeastTwentyCharacters';
+
+    const saveRes = await dispatch(app, {
+      method: 'PUT',
+      url: '/api/admin/settings',
+      headers: { cookie },
+      body: {
+        active_year_mode: 'manual',
+        active_year: 2026,
+        discord_bot_token: token,
+        discord_guild_id: guildId,
+        discord_supporter_role_id: roleId,
+        discord_supporter_role_enabled: true,
+        discord_supporter_min_amount: 20
+      }
+    });
+    assert.equal(saveRes.status, 200);
+
+    // Below minimum ($10 < $20) -> revokes / does not grant
+    const small = await dispatch(app, {
+      method: 'POST',
+      url: '/api/admin/donations',
+      headers: { cookie },
+      body: { donor_name: 'Tester', amount: 10, year: 2026, donated_at: '2026-04-01', discord_user_id: userId }
+    });
+    assert.equal(small.status, 201);
+    assert.equal(roleCalls.at(-1).method, 'DELETE');
+
+    // Second donation pushes total to $25 >= $20 -> assigns @Supporter via PUT
+    const second = await dispatch(app, {
+      method: 'POST',
+      url: '/api/admin/donations',
+      headers: { cookie },
+      body: { donor_name: 'Tester', amount: 15, year: 2026, donated_at: '2026-04-02', discord_user_id: userId }
+    });
+    assert.equal(second.status, 201);
+    assert.equal(roleCalls.at(-1).method, 'PUT');
+    assert.equal(
+      roleCalls.at(-1).url,
+      `https://discord.com/api/v10/guilds/${guildId}/members/${userId}/roles/${roleId}`
+    );
+    assert.equal(roleCalls.at(-1).auth, `Bot ${token}`);
+
+    // Deleting second donation drops total back to $10 < $20 -> revokes via DELETE
+    const del = await dispatch(app, {
+      method: 'DELETE',
+      url: `/api/admin/donations/${second.json.donation.id}`,
+      headers: { cookie }
+    });
+    assert.equal(del.status, 200);
+    assert.equal(roleCalls.at(-1).method, 'DELETE');
+
+    // Manual assign & revoke endpoint
+    const manualAssign = await dispatch(app, {
+      method: 'POST',
+      url: '/api/admin/discord/supporter-role',
+      headers: { cookie },
+      body: { discord_user_id: userId, action: 'assign' }
+    });
+    assert.equal(manualAssign.status, 200);
+    assert.equal(manualAssign.json.action, 'assigned');
+    assert.equal(roleCalls.at(-1).method, 'PUT');
+
+    const manualRevoke = await dispatch(app, {
+      method: 'POST',
+      url: '/api/admin/discord/supporter-role',
+      headers: { cookie },
+      body: { discord_user_id: userId, action: 'revoke' }
+    });
+    assert.equal(manualRevoke.status, 200);
+    assert.equal(manualRevoke.json.action, 'revoked');
+    assert.equal(roleCalls.at(-1).method, 'DELETE');
+
+    // Anonymous gifts never hoist the donor into the public @Supporter group
+    const anonUser = '223456789012345678';
+    const anon = await dispatch(app, {
+      method: 'POST',
+      url: '/api/admin/donations',
+      headers: { cookie },
+      body: {
+        donor_name: 'Shy Donor',
+        amount: 50,
+        year: 2026,
+        donated_at: '2026-04-03',
+        discord_user_id: anonUser,
+        is_anonymous_public: true
+      }
+    });
+    assert.equal(anon.status, 201);
+    assert.ok(!roleCalls.some((c) => c.method === 'PUT' && c.url.includes(anonUser)));
+
+    // Moving an approved donation out of the active year revokes @Supporter
+    const moverUser = '323456789012345678';
+    const mover = await dispatch(app, {
+      method: 'POST',
+      url: '/api/admin/donations',
+      headers: { cookie },
+      body: { donor_name: 'Mover', amount: 30, year: 2026, donated_at: '2026-04-04', discord_user_id: moverUser }
+    });
+    assert.equal(mover.status, 201);
+    assert.equal(roleCalls.at(-1).method, 'PUT');
+    const moved = await dispatch(app, {
+      method: 'PUT',
+      url: `/api/admin/donations/${mover.json.donation.id}`,
+      headers: { cookie },
+      body: { year: 2025, donated_at: '2025-04-04' }
+    });
+    assert.equal(moved.status, 200);
+    assert.equal(roleCalls.at(-1).method, 'DELETE');
+    assert.ok(roleCalls.at(-1).url.includes(moverUser));
+  } finally {
+    db.close();
+  }
+});

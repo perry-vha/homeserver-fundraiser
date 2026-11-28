@@ -1559,6 +1559,9 @@
     $('discord-announcements-webhook-url').value = '';
     $('discord-bot-token').value = '';
     $('discord-channel-id').value = s.discord_channel_id || '';
+    $('discord-guild-id').value = s.discord_guild_id || '';
+    $('discord-supporter-role-id').value = s.discord_supporter_role_id || '';
+    $('discord-supporter-min-amount').value = s.discord_supporter_min_amount || '';
     if (s.discord_webhook_set) {
       showEl($('discord-webhook-badge'));
       $('discord-webhook-preview').textContent = `Saved: ${s.discord_webhook_preview}`;
@@ -1626,6 +1629,7 @@
     $('discord-auto-update').checked = s.discord_auto_update_pinned !== false;
     $('discord-pin-message').checked = Boolean(s.discord_pin_message);
     $('discord-dm-on-approve').checked = Boolean(s.discord_dm_on_approve);
+    $('discord-supporter-role-enabled').checked = Boolean(s.discord_supporter_role_enabled);
     $('discord-notify-donations').checked = Boolean(s.discord_notify_donations);
     $('discord-notify-milestones').checked = s.discord_notify_milestones !== false;
     refreshDiscordImagePreview(true);
@@ -2587,9 +2591,13 @@
             discord_announcements_webhook_url: $('discord-announcements-webhook-url').value.trim() || undefined,
             discord_bot_token: $('discord-bot-token').value.trim() || undefined,
             discord_channel_id: $('discord-channel-id').value.trim(),
+            discord_guild_id: $('discord-guild-id').value.trim(),
+            discord_supporter_role_id: $('discord-supporter-role-id').value.trim(),
+            discord_supporter_min_amount: $('discord-supporter-min-amount').value.trim(),
             discord_auto_update_pinned: $('discord-auto-update').checked,
             discord_pin_message: $('discord-pin-message').checked,
             discord_dm_on_approve: $('discord-dm-on-approve').checked,
+            discord_supporter_role_enabled: $('discord-supporter-role-enabled').checked,
             discord_notify_donations: $('discord-notify-donations').checked,
             discord_notify_milestones: $('discord-notify-milestones').checked,
             ntfy_url: $('ntfy-url').value.trim(),

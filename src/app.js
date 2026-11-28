@@ -37,6 +37,7 @@ const {
   upsertRolloverDonation,
   updateDonation,
   deleteDonation,
+  resolveDiscordUserIdForDonor,
   getYearlySnapshot,
   saveYearlySnapshot,
   deleteYearlySnapshot,
@@ -95,9 +96,11 @@ const {
   DISCORD_ELEMENT_KEYS,
   resolveDiscordElements,
   isValidDiscordWebhookUrl,
+  isValidDiscordSnowflake,
   isValidDiscordChannelId,
   isValidDiscordBotToken,
   hasValidBotConfig,
+  hasValidSupporterRoleConfig,
   maskWebhookUrl,
   maskBotToken,
   syncPinnedThermometerMessage,
@@ -106,6 +109,9 @@ const {
   notifyAdminPendingPledge,
   notifyAdminSecurityEvent,
   sendSupporterThankYouDm,
+  assignDiscordSupporterRole,
+  revokeDiscordSupporterRole,
+  syncSupporterRoleForDiscordUser,
   sendTestWebhook,
   sendTestBotMessage,
   createDiscordUpdateQueue
@@ -324,6 +330,14 @@ function validateDonationInput(body, partial = false, { timeZone = '' } = {}) {
   }
   if (body.is_recurring !== undefined) {
     out.is_recurring = parseBooleanStrict(body.is_recurring);
+  }
+  if (body.discord_user_id !== undefined) {
+    const uid = String(body.discord_user_id || '').trim();
+    if (uid && !/^\d{17,20}$/.test(uid)) {
+      errors.push('Discord User ID must be 17-20 digits');
+    } else {
+      out.discord_user_id = uid;
+    }
   }
 
   return { errors, data: out };
@@ -1099,6 +1113,7 @@ function createApp({
       // Reply immediately so Ko-fi never times out & retries; update Discord asynchronously
       res.json({ ok: true, id: created.id });
       void triggerDiscordUpdates(created.year, { donation: created, isNewApproved: true });
+      void syncSupporterRoleSafe(created);
       return undefined;
     } catch (err) {
       return res.status(400).json({ error: err?.message || 'Ko-fi webhook error' });
@@ -1455,6 +1470,11 @@ function createApp({
           discord_bot_token_preview: maskBotToken(settings.discord_bot_token),
           discord_channel_id: settings.discord_channel_id || '',
           discord_bot_message_id: settings.discord_bot_message_id || '',
+          discord_guild_id: settings.discord_guild_id || '',
+          discord_supporter_role_id: settings.discord_supporter_role_id || '',
+          discord_supporter_role_enabled: settings.discord_supporter_role_enabled === '1',
+          discord_supporter_min_amount: settings.discord_supporter_min_amount || '',
+          discord_supporter_role_ready: hasValidSupporterRoleConfig(settings),
           discord_active_mode: hasValidBotConfig(settings)
             ? 'bot'
             : isValidDiscordWebhookUrl(settings.discord_webhook_url)
@@ -1486,6 +1506,26 @@ function createApp({
     }
   });
 
+  async function syncSupporterRoleSafe(donationLike, yearOverride = null) {
+    if (!donationLike) return;
+    const settings = getAllSettings(db);
+    if (settings.discord_supporter_role_enabled !== '1' || !hasValidSupporterRoleConfig(settings)) {
+      return;
+    }
+    const uid = resolveDiscordUserIdForDonor(db, donationLike.donor_name, donationLike.discord_user_id);
+    if (!uid) return;
+    const activeYear = getEffectiveActiveYear(settings);
+    const targetYear = Number.isInteger(Number(yearOverride)) ? Number(yearOverride) : activeYear;
+    if (Number(donationLike.year || targetYear) !== activeYear && yearOverride === null) {
+      return;
+    }
+    try {
+      await syncSupporterRoleForDiscordUser(db, settings, uid, { year: activeYear, fetchImpl });
+    } catch (err) {
+      console.error('[discord-supporter-role]', err?.message || err);
+    }
+  }
+
   app.post('/api/admin/donations', requireSameOrigin, requireAdmin, async (req, res) => {
     const settings = getAllSettings(db);
     const { errors, data } = validateDonationInput(req.body || {}, false, { timeZone: settings.timezone });
@@ -1500,6 +1540,7 @@ function createApp({
       details: { id: created.id, amount: created.amount, year: created.year }
     });
     await triggerDiscordUpdates(created.year, { donation: created, isNewApproved: true });
+    await syncSupporterRoleSafe(created);
     return res.status(201).json({ donation: created });
   });
 
@@ -1526,6 +1567,7 @@ function createApp({
     });
 
     await triggerDiscordUpdates(approved.year, { donation: approved, isNewApproved: true, silent });
+    await syncSupporterRoleSafe(approved);
 
     if (approved.discord_user_id) {
       const settings = getAllSettings(db);
@@ -1566,6 +1608,20 @@ function createApp({
     if (updated.status === 'approved') {
       await triggerDiscordUpdates(updated.year, { isNewApproved: false });
     }
+    // Only approved donations in the active year affect @Supporter; skipping pending-only edits
+    // avoids revoking a manually granted role.
+    const activeYear = getEffectiveActiveYear(settings);
+    const touchesSupporter =
+      (existing.status === 'approved' || updated.status === 'approved') &&
+      (Number(existing.year) === activeYear || Number(updated.year) === activeYear);
+    if (touchesSupporter) {
+      await syncSupporterRoleSafe(updated, activeYear);
+      const prevUid = resolveDiscordUserIdForDonor(db, existing.donor_name, existing.discord_user_id);
+      const newUid = resolveDiscordUserIdForDonor(db, updated.donor_name, updated.discord_user_id);
+      if (prevUid && prevUid !== newUid) {
+        await syncSupporterRoleSafe(existing, activeYear);
+      }
+    }
     return res.json({ donation: updated });
   });
 
@@ -1588,6 +1644,7 @@ function createApp({
     if (existing?.status === 'approved') {
       const settings = getAllSettings(db);
       await triggerDiscordUpdates(getEffectiveActiveYear(settings), { isNewApproved: false });
+      await syncSupporterRoleSafe(existing);
     }
     return res.json({ ok: true });
   });
@@ -2051,6 +2108,35 @@ function createApp({
         }
         botSettingsChanged = true;
       }
+      if (body.discord_guild_id !== undefined) {
+        const guildId = String(body.discord_guild_id || '').trim();
+        if (guildId && !isValidDiscordSnowflake(guildId)) {
+          return res.status(400).json({ error: 'Discord Server (Guild) ID must be a 17-20 digit ID' });
+        }
+        updates.discord_guild_id = guildId;
+      }
+      if (body.discord_supporter_role_id !== undefined) {
+        const roleId = String(body.discord_supporter_role_id || '').trim();
+        if (roleId && !isValidDiscordSnowflake(roleId)) {
+          return res.status(400).json({ error: 'Discord Supporter Role ID must be a 17-20 digit ID' });
+        }
+        updates.discord_supporter_role_id = roleId;
+      }
+      if (body.discord_supporter_role_enabled !== undefined) {
+        updates.discord_supporter_role_enabled = parseBooleanStrict(body.discord_supporter_role_enabled) ? '1' : '0';
+      }
+      if (body.discord_supporter_min_amount !== undefined) {
+        const rawMin = String(body.discord_supporter_min_amount ?? '').trim();
+        if (rawMin === '') {
+          updates.discord_supporter_min_amount = '';
+        } else {
+          const parsedMin = Number(rawMin);
+          if (!Number.isFinite(parsedMin) || parsedMin < 0 || parsedMin > 1000000) {
+            return res.status(400).json({ error: 'Supporter minimum amount must be a non-negative number' });
+          }
+          updates.discord_supporter_min_amount = parsedMin === 0 ? '' : String(Math.round(parsedMin * 100) / 100);
+        }
+      }
     }
 
     setSettings(db, updates);
@@ -2140,6 +2226,48 @@ function createApp({
       return res.json({ ok: true, ...result });
     } catch (err) {
       return res.status(502).json({ error: err?.message || 'Discord sync failed' });
+    }
+  });
+
+  app.post('/api/admin/discord/supporter-role', requireSameOrigin, requireAdmin, async (req, res) => {
+    try {
+      const settings = getAllSettings(db);
+      const discordUserId = String(req.body?.discord_user_id || '').trim();
+      const action = String(req.body?.action || 'sync').trim().toLowerCase();
+      if (!isValidDiscordSnowflake(discordUserId)) {
+        return res.status(400).json({ error: 'Discord User ID must be 17-20 digits' });
+      }
+      if (!hasValidSupporterRoleConfig(settings)) {
+        return res.status(400).json({
+          error: 'Configure Discord Bot Token, Server (Guild) ID, and Supporter Role ID first'
+        });
+      }
+
+      let result;
+      if (action === 'assign') {
+        result = await assignDiscordSupporterRole(settings, discordUserId, { fetchImpl });
+      } else if (action === 'revoke') {
+        result = await revokeDiscordSupporterRole(settings, discordUserId, { fetchImpl });
+      } else if (action === 'sync') {
+        const year = parseYear(req.body?.year, getEffectiveActiveYear(settings));
+        result = await syncSupporterRoleForDiscordUser(db, settings, discordUserId, {
+          year,
+          force: true,
+          fetchImpl
+        });
+      } else {
+        return res.status(400).json({ error: 'Action must be assign, revoke, or sync' });
+      }
+
+      logAudit(db, {
+        action: 'discord_supporter_role_updated',
+        actor: req.adminSession.username,
+        ip: getReqIp(req),
+        details: { discord_user_id: discordUserId, requested: action, result: result.action || 'skipped' }
+      });
+      return res.json({ ok: true, ...result });
+    } catch (err) {
+      return res.status(502).json({ error: err?.message || 'Discord supporter role update failed' });
     }
   });
 

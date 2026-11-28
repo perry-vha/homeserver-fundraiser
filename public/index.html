@@ -853,6 +853,21 @@
                       <input id="discord-channel-id" type="text" inputmode="numeric" maxlength="24" placeholder="123456789012345678" />
                       <small class="help-text">Enable Developer Mode in Discord → right-click channel → Copy Channel ID.</small>
                     </div>
+                    <div class="form-row">
+                      <label for="discord-guild-id">Server (Guild) ID <span class="muted-note">(for @Supporter role)</span></label>
+                      <input id="discord-guild-id" type="text" inputmode="numeric" maxlength="24" placeholder="987654321098765432" />
+                      <small class="help-text">Right-click your server icon → Copy Server ID.</small>
+                    </div>
+                    <div class="form-row">
+                      <label for="discord-supporter-role-id">@Supporter Role ID</label>
+                      <input id="discord-supporter-role-id" type="text" inputmode="numeric" maxlength="24" placeholder="111222333444555666" />
+                      <small class="help-text">Position this role strictly below your bot's role and grant Manage Roles.</small>
+                    </div>
+                    <div class="form-row">
+                      <label for="discord-supporter-min-amount">Supporter minimum total (optional)</label>
+                      <input id="discord-supporter-min-amount" type="number" min="0" step="0.01" placeholder="0 (any approved donation)" />
+                      <small class="help-text">Leave blank or 0 to grant @Supporter for any approved donation in the active year.</small>
+                    </div>
                   </div>
 
                   <div class="form-actions">
@@ -905,6 +920,7 @@
                 <label class="checkbox-row"><input id="discord-auto-update" type="checkbox" /><span>Keep pinned thermometer message updated automatically</span></label>
                 <label class="checkbox-row"><input id="discord-pin-message" type="checkbox" /><span>Auto-pin thermometer message in Discord channel (Bot mode, requires Manage Messages)</span></label>
                 <label class="checkbox-row"><input id="discord-dm-on-approve" type="checkbox" /><span>Send a private thank-you DM when a Discord pledge is approved (Bot mode)</span></label>
+                <label class="checkbox-row"><input id="discord-supporter-role-enabled" type="checkbox" /><span>Auto-assign &amp; revoke Discord @Supporter role on approved/removed donations (Bot mode)</span></label>
                 <label class="checkbox-row"><input id="discord-notify-donations" type="checkbox" /><span>Post a message when a new donation is approved</span></label>
                 <label class="checkbox-row"><input id="discord-notify-milestones" type="checkbox" /><span>Announce when a milestone or 100% goal is reached</span></label>
               </div>
